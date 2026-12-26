@@ -1,0 +1,183 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Kalidroid — real Kali NetHunter Rootless launcher
+
+Usage:
+  kalidroid setup          Install the official NetHunter Rootless userland
+  kalidroid                Open the interactive menu
+  kalidroid shell          Start the real Kali shell
+  kalidroid root           Start Kali's PRoot root environment
+  kalidroid update         Update Kali package indexes and installed packages
+  kalidroid default        Install Kali's kali-linux-default metapackage
+  kalidroid everything     Install Kali's kali-linux-everything metapackage
+  kalidroid files          Open the real Kali shell for file operations
+  kalidroid packages       Open the interactive APT page
+  kalidroid system         Show live Kali/Android environment information
+  kalidroid processes      Show live Kali processes
+  kalidroid network        Show live network interfaces and routes
+  kalidroid kex            Start the KeX desktop service
+  kalidroid stop           Stop the KeX desktop service
+  kalidroid <args...>      Pass arguments to the real NetHunter command
+EOF
+}
+
+setup() {
+  if ! command -v pkg >/dev/null 2>&1; then
+    echo 'Run this setup from the Termux app.' >&2
+    exit 1
+  fi
+  pkg install -y wget
+  local installer="$PREFIX/tmp/install-nethunter-termux"
+  wget -O "$installer" https://offs.ec/2MceZWr
+  chmod +x "$installer"
+  exec "$installer"
+}
+
+if [[ "${1:-}" == setup ]]; then
+  shift
+  setup "$@"
+fi
+
+if ! command -v nethunter >/dev/null 2>&1 && ! command -v nh >/dev/null 2>&1; then
+  echo 'Kali NetHunter is not installed. Run: kalidroid setup' >&2
+  exit 1
+fi
+
+nh_cmd=nethunter
+if ! command -v "$nh_cmd" >/dev/null 2>&1; then
+  nh_cmd=nh
+fi
+
+action="${1:-menu}"
+shift || true
+case "$action" in
+  help|-h|--help)
+    usage
+    ;;
+  shell|terminal)
+    exec "$nh_cmd" "$@"
+    ;;
+  root)
+    exec "$nh_cmd" -r "$@"
+    ;;
+  update)
+    "$nh_cmd" -r apt update
+    exec "$nh_cmd" -r apt full-upgrade "$@"
+    ;;
+  default)
+    echo 'This installs Kali’s default tool set and needs substantial free storage.'
+    read -r -p 'Continue? [y/N] ' answer
+    [[ "$answer" == [yY] ]] || exit 0
+    exec "$nh_cmd" -r apt install -y kali-linux-default "$@"
+    ;;
+  everything)
+    echo 'This requests Kali’s kali-linux-everything metapackage. It can require tens of GB and some packages may not support ARM/PRoot.'
+    read -r -p 'Continue? [y/N] ' answer
+    [[ "$answer" == [yY] ]] || exit 0
+    exec "$nh_cmd" -r apt install -y kali-linux-everything "$@"
+    ;;
+  kex)
+    exec "$nh_cmd" kex "$@"
+    ;;
+  stop)
+    exec "$nh_cmd" kex stop "$@"
+    ;;
+  files)
+    exec "$nh_cmd" "$@"
+    ;;
+  system)
+    echo '--- Kali release ---'
+    "$nh_cmd" cat /etc/os-release
+    echo '--- Kernel ---'
+    "$nh_cmd" uname -a
+    echo '--- Filesystems visible to Kali ---'
+    exec "$nh_cmd" df -h
+    ;;
+  processes)
+    exec "$nh_cmd" ps aux
+    ;;
+  network)
+    echo '--- Interfaces ---'
+    "$nh_cmd" ip addr
+    echo '--- Routes ---'
+    exec "$nh_cmd" ip route
+    ;;
+  packages)
+    while true; do
+      cat <<'EOF'
+
+APT PACKAGE PAGE · REAL KALI REPOSITORIES
+1) Update package indexes
+2) Search package names/descriptions
+3) Install package(s)
+4) Remove package(s)
+5) List installed packages
+6) Back
+EOF
+      read -r -p 'Select: ' package_choice
+      case "$package_choice" in
+        1) "$nh_cmd" -r apt update ;;
+        2)
+          read -r -p 'Search text: ' search_text
+          [[ -n "$search_text" ]] && "$nh_cmd" apt search "$search_text"
+          ;;
+        3|4)
+          read -r -p 'Package name(s): ' package_line
+          read -r -a package_names <<< "$package_line"
+          if ((${#package_names[@]})); then
+            if [[ "$package_choice" == 3 ]]; then
+              "$nh_cmd" -r apt install "${package_names[@]}"
+            else
+              "$nh_cmd" -r apt remove "${package_names[@]}"
+            fi
+          fi
+          ;;
+        5) "$nh_cmd" apt list --installed ;;
+        6|q|Q) break ;;
+        *) echo 'Choose 1–6.' ;;
+      esac
+    done
+    ;;
+  menu)
+    while true; do
+      cat <<'EOF'
+
+KALIDROID · KALI NETHUNTER ROOTLESS
+1) Terminal
+2) Files
+3) APT package manager
+4) System information
+5) Processes
+6) Network information
+7) Update Kali packages
+8) Install kali-linux-default
+9) Request kali-linux-everything
+10) Start KeX desktop service
+11) Stop KeX desktop service
+12) Exit
+EOF
+      read -r -p 'Select: ' choice
+      case "$choice" in
+        1) exec "$nh_cmd" ;;
+        2) "$0" files ;;
+        3) "$0" packages ;;
+        4) "$0" system ;;
+        5) "$0" processes ;;
+        6) "$0" network ;;
+        7) "$nh_cmd" -r apt update && "$nh_cmd" -r apt full-upgrade ;;
+        8) "$0" default ;;
+        9) "$0" everything ;;
+        10) exec "$nh_cmd" kex ;;
+        11) "$nh_cmd" kex stop ;;
+        12|q|Q) exit 0 ;;
+        *) echo 'Choose 1–12.' ;;
+      esac
+    done
+    ;;
+  *)
+    exec "$nh_cmd" "$action" "$@"
+    ;;
+esac
