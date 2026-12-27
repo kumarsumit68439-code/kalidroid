@@ -4,29 +4,25 @@ mv.content="width=device-width,initial-scale=1,maximum-scale=1,minimum-scale=1,u
 
 const css=document.createElement("style");
 css.textContent=`
-:root{--ac:#00ff88;--glow:rgba(0,255,136,.28);--bg:#04070d;--fg:#eef2f6;--cd:rgba(12,18,28,.86);--nav:rgba(8,12,20,.92);--bd:rgba(0,255,136,.35)}
-body.th-light{--bg:#f1f5f9;--fg:#0f172a;--cd:rgba(255,255,255,.94);--nav:rgba(255,255,255,.95)}
-body.th-mix{--bg:#e2e8f0;--fg:#0f172a;--cd:rgba(255,255,255,.95);--nav:rgba(8,12,20,.95)}
+:root{--ac:#00ff88;--glow:rgba(0,255,136,.28);--bg:#04070d;--fg:#eef2f6;--cd:rgba(12,18,28,.88);--nav:rgba(8,12,20,.94);--bd:rgba(0,255,136,.35)}
+body.th-light{--bg:#f1f5f9;--fg:#0f172a;--cd:rgba(255,255,255,.95);--nav:rgba(255,255,255,.96)}
+body.th-mix{--bg:#e2e8f0;--fg:#0f172a;--cd:rgba(255,255,255,.95);--nav:rgba(8,12,20,.96)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;width:100%;height:100%;overflow-x:hidden;background:var(--bg);color:var(--fg);font-family:'Courier New',monospace;transition:background .35s ease,color .35s ease}
-body::before{content:"";position:fixed;inset:0;background:radial-gradient(circle at 15% 15%,var(--glow),transparent 42%),radial-gradient(circle at 85% 85%,var(--glow),transparent 42%),linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);background-size:100% 100%,100% 100%,28px 28px,28px 28px;pointer-events:none;z-index:-1;animation:bgPulse 8s ease-in-out infinite alternate}
-@keyframes bgPulse{0%{opacity:.75;transform:scale(1)}100%{opacity:1;transform:scale(1.03)}}
-@keyframes cardIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-.card,.box{background:var(--cd)!important;color:var(--fg)!important;backdrop-filter:blur(14px);border:1px solid var(--bd)!important;border-radius:12px;padding:15px;margin-bottom:13px;box-shadow:0 8px 28px rgba(0,0,0,.35),0 0 14px var(--glow);animation:cardIn .35s ease both;transition:transform .2s ease,box-shadow .25s ease}
-.card:active{transform:scale(.995)}
-button{transition:all .2s cubic-bezier(.34,1.56,.64,1)!important;box-shadow:0 0 10px var(--glow)}
-button:active{transform:scale(.93)!important}
-.knav{position:fixed;top:0;left:0;right:0;height:54px;background:var(--nav);backdrop-filter:blur(16px);border-bottom:1px solid var(--ac);box-shadow:0 4px 20px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:99998}
-.kbtn{background:rgba(255,255,255,.05);border:1px solid var(--ac);color:var(--ac);padding:7px 12px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer;letter-spacing:.5px}
-.ksb{position:fixed;top:54px;left:0;width:276px;height:calc(100dvh - 54px);background:rgba(6,10,16,.97);backdrop-filter:blur(20px);border-right:1px solid var(--ac);box-shadow:6px 0 32px rgba(0,0,0,.65);transform:translateX(-108%);transition:transform .34s cubic-bezier(.22,1,.36,1);z-index:99999;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 12px 60px;display:flex;flex-direction:column;gap:7px}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow-x:hidden;background:var(--bg);color:var(--fg);font-family:'Courier New',monospace}
+body::before{content:"";position:fixed;inset:0;background:radial-gradient(circle at 15% 15%,var(--glow),transparent 42%),radial-gradient(circle at 85% 85%,var(--glow),transparent 42%),linear-gradient(rgba(255,255,255,.02) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.02) 1px,transparent 1px);background-size:100% 100%,100% 100%,28px 28px,28px 28px;pointer-events:none;z-index:-1}
+.card,.box{background:var(--cd)!important;color:var(--fg)!important;backdrop-filter:blur(14px);border:1px solid var(--bd)!important;border-radius:12px;padding:15px;margin-bottom:13px;box-shadow:0 8px 28px rgba(0,0,0,.35),0 0 14px var(--glow)}
+button{transition:all .18s ease!important;box-shadow:0 0 10px var(--glow)}
+button:active{transform:scale(.94)!important}
+.knav{position:fixed;top:0;left:0;right:0;height:54px;background:var(--nav);backdrop-filter:blur(16px);border-bottom:1px solid var(--ac);display:flex;align-items:center;justify-content:space-between;padding:0 12px;z-index:99998}
+.kbtn{background:rgba(255,255,255,.06);border:1px solid var(--ac);color:var(--ac);padding:7px 12px;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer}
+.ksb{position:fixed;top:54px;left:0;width:278px;height:calc(100dvh - 54px);background:rgba(6,10,16,.98);border-right:1px solid var(--ac);transform:translateX(-108%);transition:transform .3s ease;z-index:99999;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:12px 12px 70px;display:flex;flex-direction:column;gap:7px}
 .ksb.open{transform:translateX(0)}
-.ksb a{padding:11px 13px;color:#e6edf3;text-decoration:none;border-radius:8px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);display:flex;align-items:center;justify-content:space-between;font-size:12px;flex-shrink:0;transition:all .22s ease}
-.ksb a:hover,.ksb a.act{background:var(--ac);color:#000;font-weight:bold;box-shadow:0 0 16px var(--glow);transform:translateX(5px)}
+.ksb a{padding:11px 13px;color:#e6edf3;text-decoration:none;border-radius:8px;border:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.03);display:flex;align-items:center;justify-content:space-between;font-size:12px;flex-shrink:0}
+.ksb a.act{background:var(--ac);color:#000;font-weight:bold;box-shadow:0 0 16px var(--glow)}
 .kth{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
 .kth button{padding:8px;border-radius:6px;border:1px solid rgba(255,255,255,.15);background:#101824;color:#fff;font-size:11px;box-shadow:none}
-.kbg{position:fixed;inset:54px 0 0 0;background:rgba(0,0,0,.65);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .3s ease;z-index:99997}
-.kbg.open{opacity:1;pointer-events:auto}
-::-webkit-scrollbar{width:5px;height:5px}::-webkit-scrollbar-thumb{background:var(--ac);border-radius:4px}
+.kbg{position:fixed;inset:54px 0 0 0;background:rgba(0,0,0,.65);display:none;z-index:99997}
+.kbg.open{display:block}
 `;
 document.head.appendChild(css);
 
@@ -39,22 +35,24 @@ window.addEventListener("DOMContentLoaded",()=>{
   const u=JSON.parse(localStorage.getItem("kd_user")||"{}");
   const pgs=[
     ["index.html","01. SIEM SOC Dashboard"],
-    ["ai.html","02. Gemini AI Chat Studio"],["agents.html","03. AI Agents Hub & Studio"],["bots.html","04. Automation Bots & Tokens"],
+    ["ai.html","02. Unified AI Hub Studio"],
+    ["agents.html","03. AI Agents Hub & Studio"],
+    ["bots.html","04. Automation Bots & Tokens"],
     ["terminal.html","03. Real Kali Terminal"],
-    ["jwt.html","04. Session JWT Token Lab"],
-    ["api-fetcher.html","05. API & URL Fetcher"],
-    ["ide.html","06. Code Editor & IDE"],
-    ["profile.html","07. System & IP Monitor"],
-    ["speedtest.html","08. Wi-Fi Speed Test"],
-    ["community.html","09. Users & Tenure Profiles"],
-    ["chat.html","10. 1-on-1 Private Chat"],
-    ["groups.html","11. Realtime Public Groups"],
-    ["gps.html","12. Real Hardware GPS"],
-    ["settings.html","13. Settings & Password"],
-    ["legal.html","14. Privacy & License"]
+    ["jwt.html","06. Session JWT Token Lab"],
+    ["api-fetcher.html","07. API & URL Fetcher"],
+    ["ide.html","08. Code Editor & IDE"],
+    ["profile.html","09. System & IP Monitor"],
+    ["speedtest.html","10. Wi-Fi Speed Test"],
+    ["community.html","11. Users & Tenure Profiles"],
+    ["chat.html","12. 1-on-1 Private Chat"],
+    ["groups.html","13. Realtime Public Groups"],
+    ["gps.html","14. Real Hardware GPS"],
+    ["settings.html","15. Settings & Voice AI"],
+    ["legal.html","16. Privacy & License"]
   ];
   const nav=document.createElement("div");nav.className="knav";
-  nav.innerHTML=`<button class="kbtn" id="tgSb">☰ • MENU</button><span style="color:var(--ac);font-weight:bold;font-size:13px;letter-spacing:1.2px;text-shadow:0 0 10px var(--glow)">KALIDROID SIEM OS</span><button class="kbtn" id="hdSb">⋮ HIDE</button>`;
+  nav.innerHTML=`<button class="kbtn" id="tgSb">☰ • 16 PAGES</button><span style="color:var(--ac);font-weight:bold;font-size:13px">KALIDROID SIEM OS</span><button class="kbtn" id="hdSb">⋮ HIDE</button>`;
   const bg=document.createElement("div");bg.className="kbg";
   const sb=document.createElement("div");sb.className="ksb";
   sb.innerHTML=`<div style="padding:10px;border-radius:8px;background:rgba(255,255,255,.04);border:1px solid var(--bd);color:var(--ac);font-size:11px;flex-shrink:0"><b>${u.name||"USER"}</b><br><span style="opacity:.8">${u.role||"Member"}</span></div>`
