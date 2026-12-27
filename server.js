@@ -44,7 +44,7 @@ app.post("/bot/trigger/:token",async(req,res)=>{
 app.use("/api",async(req,res,next)=>{
   try{
     const sid=getSid(req);
-    if(!sid)return res.status(401).json({error:"Please login to start 7-day session"});
+    if(!sid){const a=req.headers.authorization||"";if(a.startsWith("Bearer ")&&a.length>20){const u=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+a.slice(7));const d=await u.json();if(u.ok&&d.sub){req.uid=d.sub;req.email=d.email||"";req.name=d.name||req.email.split("@")[0];req.isAdmin=ADMINS.includes(req.email);req.userWs=path.join(BASE_WS,req.uid);if(!fs.existsSync(req.userWs))fs.mkdirSync(req.userWs,{mode:0o700});return next();}}return res.status(401).json({error:"Please login"});}
     let sess=memSess.get(sid);
     if(!sess){const r=await(await fetch("https://kalidroid-live-default-rtdb.firebaseio.com/sessions/"+sid+".json")).json();if(r&&r.user_uid){sess=r;memSess.set(sid,sess);}}
     if(!sess||sess.expires_at<Date.now())return res.status(401).json({error:"7-day session ended. Please login again."});
