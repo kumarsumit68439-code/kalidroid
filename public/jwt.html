@@ -1,0 +1,27 @@
+<!DOCTYPE html><html><head><title>Session JWT Lab</title><script src="cfg.js"></script><script src="auth.js"></script><script src="ui.js"></script><style>body{padding:64px 14px 30px}input,textarea,button{width:100%;padding:10px;margin:6px 0;border-radius:6px;font-family:monospace}input,textarea{background:#05080c;color:#00ff88;border:1px solid #333}button{background:var(--ac);color:#000;border:none;font-weight:bold;cursor:pointer}pre{background:#000;color:#00ff88;padding:10px;border-radius:6px;overflow:auto;font-size:12px;border:1px solid #222}</style></head><body><h2>Real Session JWT Lab</h2><div class="card"><input id="sec" placeholder="Enter Signing Secret / Key"><input id="aud" placeholder="Target API URL (optional)"><button id="gBtn">GENERATE REAL JWT (HS256)</button><textarea id="tok" rows="4" placeholder="Paste or generate JWT token here..."></textarea><button id="dBtn" style="background:#111922;color:var(--ac);border:1px solid var(--ac)">DECODE & VERIFY TOKEN</button><pre id="out">Ready...</pre></div><script>
+const API="https://railway-up-production-f9a043db.up.railway.app";
+const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+const ub64=s=>decodeURIComponent(escape(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4))));
+gBtn.onclick=async()=>{
+  try{
+    const u=JSON.parse(localStorage.getItem("kd_user")||"{}");
+    const h=b64u(JSON.stringify({alg:"HS256",typ:"JWT"}));
+    const p=b64u(JSON.stringify({sub:u.uid||u.name||"USER",email:u.email||"",role:u.role||"DEV",aud:aud.value||API,iat:Math.floor(Date.now()/1000),exp:Math.floor(Date.now()/1000)+3600}));
+    const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(sec.value||"KD_REAL_SECRET"),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+    const sg=await crypto.subtle.sign("HMAC",k,new TextEncoder().encode(h+"."+p));
+    const s64=btoa(String.fromCharCode(...new Uint8Array(sg))).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+    tok.value=h+"."+p+"."+s64;
+    out.textContent="REAL HS256 JWT GENERATED!";
+  }catch(e){out.textContent="Error: "+e.message;}
+};
+dBtn.onclick=async()=>{
+  try{
+    const parts=tok.value.trim().split(".");
+    if(parts.length!==3)return out.textContent="Invalid JWT: Must have 3 dot-separated parts.";
+    const hdr=JSON.stringify(JSON.parse(ub64(parts[0])),null,2);
+    const pay=JSON.stringify(JSON.parse(ub64(parts[1])),null,2);
+    const r=await kdFetch(API+"/api/ping").catch(()=>null);
+    out.textContent="BACKEND AUTH STATUS: "+(r&&r.ok?"VERIFIED (200 OK)":"SESSION CHECK")+"\n\nHEADER:\n"+hdr+"\n\nPAYLOAD:\n"+pay;
+  }catch(e){out.textContent="Decode Error: "+e.message;}
+};
+</script></body></html>

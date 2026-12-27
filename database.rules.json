@@ -1,0 +1,1 @@
+{"rules":{"users":{".read":"auth != null","$uid":{".write":"auth != null && auth.uid == $uid"}},"chats":{"$room":{".read":"auth != null && $room.contains(auth.uid)",".write":"auth != null && $room.contains(auth.uid)"}},"groups":{".read":"auth != null",".write":"auth != null"}}}
