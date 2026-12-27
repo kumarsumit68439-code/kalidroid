@@ -1,28 +1,27 @@
 const express=require("express"),cors=require("cors"),fs=require("fs"),os=require("os"),path=require("path"),{exec}=require("child_process"),httpProxy=require("http-proxy");
 const app=express(),proxy=httpProxy.createProxyServer({target:"http://127.0.0.1:7681",ws:true});
-const ORIGIN="https://kalidroid-live.web.app",ADMINS=["sumitjilowa34@gmail.com","lram25850@gmail.com"],SB_U=process.env.SUPABASE_URL,SB_K=process.env.SUPABASE_KEY,MASTER_AI=process.env.GEMINI_API_KEY||"";
+const ORIGIN="https://kalidroid-live.web.app",ADMINS=["sumitjilowa34@gmail.com","lram25850@gmail.com"],SB_U=process.env.SUPABASE_URL,SB_K=process.env.SUPABASE_KEY,MASTER_HUB=process.env.API_HUB_KEY||"",MASTER_GEM=process.env.GEMINI_API_KEY||"";
 app.use(cors({origin:ORIGIN,credentials:true,methods:["GET","POST","PATCH","DELETE","OPTIONS"],allowedHeaders:["Content-Type","Authorization"]}));
 app.options("*",cors({origin:ORIGIN,credentials:true}));
 app.use(express.json({limit:"15mb"}));
 const BASE_WS="/workspace";if(!fs.existsSync(BASE_WS))fs.mkdirSync(BASE_WS,{mode:0o711});
 const sbH=()=>({"apikey":SB_K,"Authorization":"Bearer "+SB_K,"Content-Type":"application/json","Prefer":"resolution=merge-duplicates"});
 
-// Public Bot Webhook Endpoint (For VPS / Docker / Discord / Telegram style triggers)
 app.post("/bot/trigger/:token",async(req,res)=>{
   const r=await(await fetch(SB_U+"/rest/v1/kd_bots?bot_token=eq."+encodeURIComponent(req.params.token),{headers:sbH()})).json();
   if(!Array.isArray(r)||!r.length)return res.status(401).json({error:"Invalid Bot Token"});
-  const bot=r[0];
-  await fetch(SB_U+"/rest/v1/siem_logs",{method:"POST",headers:sbH(),body:JSON.stringify({user_name:"BOT:"+bot.bot_name,role:"BOT",action:req.body.message||"Automated Bot Ping"})});
-  res.json({ok:true,bot:bot.bot_name,notified:true});
+  await fetch(SB_U+"/rest/v1/siem_logs",{method:"POST",headers:sbH(),body:JSON.stringify({user_name:"BOT:"+r[0].bot_name,role:"BOT",action:req.body.message||"Automated Bot Ping"})});
+  res.json({ok:true,bot:r[0].bot_name});
 });
 
 app.use("/api",async(req,res,next)=>{
   try{
     const a=req.headers.authorization||"";
     if(!a.startsWith("Bearer "))return res.status(401).json({error:"Login required"});
-    const u=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+a.slice(7));
+    const t=a.slice(7);
+    const u=await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+t);
     const d=await u.json();
-    if(!u.ok||!d.sub)return res.status(401).json({error:"Token invalid"});
+    if(!u.ok||!d.sub)return res.status(401).json({error:"Session expired. Tap Logout and Login again."});
     req.uid=d.sub;req.email=d.email||"";req.name=d.name||req.email.split("@")[0];req.isAdmin=ADMINS.includes(req.email);
     req.userWs=path.join(BASE_WS,req.uid);if(!fs.existsSync(req.userWs))fs.mkdirSync(req.userWs,{mode:0o700});
     next();
@@ -31,39 +30,73 @@ app.use("/api",async(req,res,next)=>{
 
 app.use("/preview/:uid",(req,res,next)=>{express.static(path.join(BASE_WS,path.basename(req.params.uid)))(req,res,next);});
 
-// Vault (Uses personal key if saved, otherwise Railway MASTER_AI key automatically)
-app.post("/api/vault",async(req,res)=>{await fetch(SB_U+"/rest/v1/secure_vault",{method:"POST",headers:sbH(),body:JSON.stringify({user_uid:req.uid,key_name:"GEMINI_KEY",key_val:req.body.val})});res.json({saved:true});});
-app.get("/api/vault/status",async(req,res)=>{const r=await(await fetch(SB_U+"/rest/v1/secure_vault?user_uid=eq."+req.uid+"&key_name=eq.GEMINI_KEY&select=key_name",{headers:sbH()})).json();res.json({hasKey:(Array.isArray(r)&&r.length>0)||!!MASTER_AI,isMaster:!r?.length&&!!MASTER_AI});});
+app.post("/api/vault",async(req,res)=>{
+  await fetch(SB_U+"/rest/v1/secure_vault",{method:"POST",headers:sbH(),body:JSON.stringify({user_uid:req.uid,key_name:req.body.key_name||"API_HUB_KEY",key_val:req.body.val})});
+  res.json({saved:true});
+});
+app.get("/api/vault/status",async(req,res)=>{
+  const r=await(await fetch(SB_U+"/rest/v1/secure_vault?user_uid=eq."+req.uid+"&select=key_name",{headers:sbH()})).json();
+  res.json({hasKey:(Array.isArray(r)&&r.length>0)||!!MASTER_HUB||!!MASTER_GEM,isMaster:(!Array.isArray(r)||!r.length)&&(!!MASTER_HUB||!!MASTER_GEM)});
+});
 
-async function callGemini(uid,model,prompt){
-  const r=await(await fetch(SB_U+"/rest/v1/secure_vault?user_uid=eq."+uid+"&key_name=eq.GEMINI_KEY&select=key_val",{headers:sbH()})).json();
-  const key=(Array.isArray(r)&&r.length)?r[0].key_val:MASTER_AI;
-  if(!key)return {error:"No Gemini API key configured on server or vault"};
-  const gr=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}]})});
-  const raw=await gr.text();try{return JSON.parse(raw);}catch(e){return {error:"Upstream "+gr.status};}
+async function runUnifiedAI(uid,provider,model,messages,temperature=0.7){
+  const v=await(await fetch(SB_U+"/rest/v1/secure_vault?user_uid=eq."+uid+"&select=key_name,key_val",{headers:sbH()})).json();
+  const map=Object.fromEntries((Array.isArray(v)?v:[]).map(x=>[x.key_name,x.key_val]));
+  const hubKey=map.API_HUB_KEY||MASTER_HUB;
+  const gemKey=map.GEMINI_KEY||MASTER_GEM;
+
+  if(hubKey){
+    const hr=await fetch("https://xgpt10.cloud.run/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+hubKey,"Content-Type":"application/json"},body:JSON.stringify({provider,model,messages,temperature,stream:false})});
+    const raw=await hr.text();
+    try{return {status:hr.status,data:JSON.parse(raw)};}catch(e){return {status:502,data:{error:"Hub Error: "+raw.slice(0,150)}};}
+  }
+  if(gemKey){
+    const prompt=messages.map(m=>m.role+": "+m.content).join("\n");
+    const gm=model.startsWith("gemini-")?model:"gemini-2.5-flash";
+    const gr=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(gm)+":generateContent?key="+encodeURIComponent(gemKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{temperature}})});
+    const gd=await gr.json();
+    const txt=gd.candidates?.[0]?.content?.parts?.[0]?.text||gd.error?.message||"No reply";
+    return {status:gr.status,data:{choices:[{message:{role:"assistant",content:txt}}]}};
+  }
+  return {status:400,data:{error:"Save API Hub Key or Gemini Key first!"}};
 }
 
-app.post("/api/ai",async(req,res)=>{res.json(await callGemini(req.uid,req.body.model,req.body.prompt));});
+app.post("/api/v1/chat/completions",async(req,res)=>{
+  try{
+    const {provider="gemini",model="gemini-3.8-flash",messages=[],temperature=0.7,stream=false}=req.body;
+    if(stream){
+      const v=await(await fetch(SB_U+"/rest/v1/secure_vault?user_uid=eq."+req.uid+"&select=key_name,key_val",{headers:sbH()})).json();
+      const map=Object.fromEntries((Array.isArray(v)?v:[]).map(x=>[x.key_name,x.key_val]));
+      const hubKey=map.API_HUB_KEY||MASTER_HUB;
+      if(hubKey){
+        const hr=await fetch("https://xgpt10.cloud.run/api/v1/chat/completions",{method:"POST",headers:{"Authorization":"Bearer "+hubKey,"Content-Type":"application/json"},body:JSON.stringify({provider,model,messages,temperature,stream:true})});
+        res.setHeader("Content-Type","text/event-stream");res.setHeader("Cache-Control","no-cache");
+        const reader=hr.body.getReader();
+        while(true){const {done,value}=await reader.read();if(done)break;res.write(value);}
+        return res.end();
+      }
+    }
+    const out=await runUnifiedAI(req.uid,provider,model,messages,temperature);
+    res.status(out.status).json(out.data);
+  }catch(e){res.status(500).json({error:e.message});}
+});
 
-// Bots Endpoints (FastAPI credential generator + Supabase storage)
+app.post("/api/ai",async(req,res)=>{
+  const out=await runUnifiedAI(req.uid,req.body.provider||"gemini",req.body.model||"gemini-3.8-flash",[{role:"user",content:req.body.prompt}],0.7);
+  const txt=out.data.choices?.[0]?.message?.content||out.data.error?.message||out.data.error||JSON.stringify(out.data);
+  res.json({candidates:[{content:{parts:[{text:txt}]}}]});
+});
+
 app.post("/api/bots",async(req,res)=>{
   const creds=await(await fetch("http://127.0.0",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({})})).json();
   const bot={bot_id:"BOT-"+Date.now(),owner_uid:req.uid,owner_name:req.name,bot_name:req.body.name,client_id:creds.client_id,client_secret:creds.client_secret,bot_token:creds.bot_token,webhook_url:req.body.webhook||""};
   await fetch(SB_U+"/rest/v1/kd_bots",{method:"POST",headers:sbH(),body:JSON.stringify(bot)});
   res.json({ok:true,bot_id:bot.bot_id,client_id:bot.client_id});
 });
-app.get("/api/bots",async(req,res)=>{
-  const r=await(await fetch(SB_U+"/rest/v1/kd_bots?owner_uid=eq."+req.uid+"&select=bot_id,bot_name,client_id,bot_token,webhook_url,status,created_at",{headers:sbH()})).json();
-  res.json(Array.isArray(r)?r:[]);
-});
+app.get("/api/bots",async(req,res)=>{const r=await(await fetch(SB_U+"/rest/v1/kd_bots?owner_uid=eq."+req.uid+"&select=bot_id,bot_name,client_id,bot_token,webhook_url,status,created_at",{headers:sbH()})).json();res.json(Array.isArray(r)?r:[]);});
 app.delete("/api/bots/:id",async(req,res)=>{await fetch(SB_U+"/rest/v1/kd_bots?bot_id=eq."+encodeURIComponent(req.params.id)+"&owner_uid=eq."+req.uid,{method:"DELETE",headers:sbH()});res.json({deleted:true});});
 
-// Custom AI Agents Studio + Global Publish Hub
-app.post("/api/agents",async(req,res)=>{
-  const ag={agent_id:"AG-"+Date.now(),owner_uid:req.uid,owner_name:req.name,agent_name:req.body.name,instructions:req.body.instructions,perms:req.body.perms||[],is_published:false};
-  await fetch(SB_U+"/rest/v1/kd_agents",{method:"POST",headers:sbH(),body:JSON.stringify(ag)});
-  res.json({ok:true,agent:ag});
-});
+app.post("/api/agents",async(req,res)=>{const ag={agent_id:"AG-"+Date.now(),owner_uid:req.uid,owner_name:req.name,agent_name:req.body.name,instructions:req.body.instructions,perms:req.body.perms||[],is_published:false};await fetch(SB_U+"/rest/v1/kd_agents",{method:"POST",headers:sbH(),body:JSON.stringify(ag)});res.json({ok:true,agent:ag});});
 app.get("/api/agents/mine",async(req,res)=>{const r=await(await fetch(SB_U+"/rest/v1/kd_agents?owner_uid=eq."+req.uid+"&order=created_at.desc",{headers:sbH()})).json();res.json(Array.isArray(r)?r:[]);});
 app.get("/api/agents/public",async(req,res)=>{const r=await(await fetch(SB_U+"/rest/v1/kd_agents?is_published=eq.true&order=created_at.desc",{headers:sbH()})).json();res.json(Array.isArray(r)?r:[]);});
 app.patch("/api/agents/:id/publish",async(req,res)=>{await fetch(SB_U+"/rest/v1/kd_agents?agent_id=eq."+encodeURIComponent(req.params.id)+"&owner_uid=eq."+req.uid,{method:"PATCH",headers:sbH(),body:JSON.stringify({is_published:req.body.publish})});res.json({ok:true});});
@@ -72,11 +105,11 @@ app.post("/api/agent/chat",async(req,res)=>{
   const r=await(await fetch(SB_U+"/rest/v1/kd_agents?agent_id=eq."+encodeURIComponent(req.body.agent_id),{headers:sbH()})).json();
   if(!Array.isArray(r)||!r.length)return res.status(404).json({error:"Agent not found"});
   const ag=r[0];if(!ag.is_published&&ag.owner_uid!==req.uid)return res.status(403).json({error:"Private Agent"});
-  const sys=`You are Custom AI Agent "${ag.agent_name}" created by ${ag.owner_name}. Instructions: ${ag.instructions}. Allowed Permissions: ${JSON.stringify(ag.perms)}. If an allowed action is requested, output JSON array \`\`\`json[{"action":"write|read|delete|exec|open|close","target":"file_or_page","data":"code_or_cmd"}]\`\`\`.`;
-  res.json(await callGemini(req.uid,req.body.model||"gemini-2.5-flash",sys+"\nUser: "+req.body.prompt));
+  const out=await runUnifiedAI(req.uid,req.body.provider||"gemini",req.body.model||"gemini-3.8-flash",[{role:"system",content:`You are ${ag.agent_name}. Instructions: ${ag.instructions}. Perms: ${JSON.stringify(ag.perms)}`},{role:"user",content:req.body.prompt}],0.7);
+  const txt=out.data.choices?.[0]?.message?.content||out.data.error?.message||out.data.error||JSON.stringify(out.data);
+  res.json({candidates:[{content:{parts:[{text:txt}]}}]});
 });
 
-// Existing Workspace, Chats & SIEM Routes
 app.post("/api/chats",async(req,res)=>{await fetch(SB_U+"/rest/v1/ai_chats",{method:"POST",headers:sbH(),body:JSON.stringify({...req.body,user_uid:req.uid})}).catch(()=>{});res.json({ok:true});});
 app.get("/api/chats",async(req,res)=>{const r=await fetch(SB_U+"/rest/v1/ai_chats?user_uid=eq."+req.uid+"&select=*&order=id.desc&limit=30",{headers:sbH()});res.json(await r.json());});
 app.get("/api/files",async(req,res)=>{const r=await(await fetch(SB_U+"/rest/v1/workspace_files?user_uid=eq."+req.uid+"&select=file_name",{headers:sbH()})).json();res.json(Array.isArray(r)?r.map(x=>x.file_name):[]);});
@@ -90,5 +123,5 @@ app.get("/api/sysinfo",(req,res)=>{res.json({hostname:"ISOLATED-NODE",cpus:os.cp
 const dlBuf=Buffer.alloc(1024*1024,"A");app.get("/api/ping",(req,res)=>res.send("1"));app.get("/api/download",(req,res)=>res.send(dlBuf));
 app.post("/api/fetch",async(req,res)=>{try{const r=await fetch(req.body.url,{method:req.body.method||"GET"});res.json({status:r.status,data:await r.text()});}catch(e){res.status(500).json({error:e.message});}});
 app.use("/",(req,res)=>proxy.web(req,res));
-const srv=app.listen(8080,"0.0.0.0",()=>console.log("Hybrid Express+FastAPI on 8080"));
+const srv=app.listen(8080,"0.0.0.0",()=>console.log("Unified AI Hub Server on 8080"));
 srv.on("upgrade",(r,s,h)=>proxy.ws(r,s,h));
